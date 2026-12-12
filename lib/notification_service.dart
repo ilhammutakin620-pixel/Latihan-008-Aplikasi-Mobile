@@ -1,10 +1,13 @@
 import 'dart:convert';
+
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:login_firebase/firebase_options.dart';
 import 'package:login_firebase/notification_detail_screen.dart';
+import 'package:login_firebase/services/api_service.dart';
 
 /// Kunci global Navigator, supaya kita bisa pindah halaman
 /// dari luar widget (misalnya saat notifikasi di-klik).
@@ -29,6 +32,21 @@ class NotificationService {
   static final FirebaseMessaging _messaging = FirebaseMessaging.instance;
   static final FlutterLocalNotificationsPlugin _localNotif =
       FlutterLocalNotificationsPlugin();
+
+  /// Sinyal sederhana agar HomePage bisa memperbarui badge belum dibaca
+  /// saat ada push notification masuk ketika aplikasi sedang aktif.
+  static final ValueNotifier<int> incomingNotificationTick = ValueNotifier<int>(0);
+
+  /// Ambil token FCM perangkat saat ini secara aman.
+  static Future<String?> getFcmToken() async {
+    try {
+      // ignore: deprecated_member_use
+      return await _messaging.getToken();
+    } catch (e) {
+      debugPrint('[FCM] Gagal mengambil token: $e');
+      return null;
+    }
+  }
 
   /// Channel Android (Android 8+ wajib punya channel).
   /// ID ini HARUS sama dengan yang ada di AndroidManifest.xml
@@ -63,10 +81,34 @@ class NotificationService {
 
     await _localNotif
         .resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin>()
+          AndroidFlutterLocalNotificationsPlugin
+        >()
         ?.createNotificationChannel(_channel);
 
-    // 3. Ambil FCM Token (alamat tujuan notifikasi untuk device ini)
+    // 3. FOREGROUND: pesan masuk saat aplikasi sedang dibuka
+    FirebaseMessaging.onMessage.listen(_showForegroundNotification);
+
+    // 4. BACKGROUND -> klik notifikasi -> aplikasi kembali terbuka
+    FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
+      debugPrint('[FCM] Dibuka dari BACKGROUND');
+      _openDetail(_messageToMap(message));
+    });
+
+    // 5. TERMINATED -> klik notifikasi -> aplikasi dijalankan dari awal
+    final initialMessage = await _messaging.getInitialMessage();
+    if (initialMessage != null) {
+      debugPrint('[FCM] Dibuka dari kondisi MATI (terminated)');
+      _openDetail(_messageToMap(initialMessage));
+    }
+
+    // 6. (Tambahan) Aplikasi dibuka dari notifikasi LOKAL saat app sudah mati
+    final launchDetails = await _localNotif.getNotificationAppLaunchDetails();
+    final payload = launchDetails?.notificationResponse?.payload;
+    if ((launchDetails?.didNotificationLaunchApp ?? false) && payload != null) {
+      _openDetail(jsonDecode(payload) as Map<String, dynamic>);
+    }
+
+    // 7. Ambil FCM Token (alamat tujuan notifikasi untuk device ini)
     try {
       // ignore: deprecated_member_use
       final token = await _messaging.getToken();
@@ -76,34 +118,23 @@ class NotificationService {
     }
 
     // ignore: deprecated_member_use
-    _messaging.onTokenRefresh.listen((newToken) {
+    _messaging.onTokenRefresh.listen((newToken) async {
       debugPrint('[FCM] TOKEN BARU: $newToken');
+      if (FirebaseAuth.instance.currentUser != null) {
+        try {
+          await ApiService.registerDevice(newToken);
+          debugPrint('[API] Token FCM baru berhasil disinkronkan');
+        } catch (e) {
+          debugPrint('[API] Gagal sinkron token FCM baru: $e');
+        }
+      }
     });
 
-    // 4. Subscribe ke topic "kelas" (untuk kirim ke banyak device sekaligus)
-    await _messaging.subscribeToTopic('kelas');
-
-    // 5. FOREGROUND: pesan masuk saat aplikasi sedang dibuka
-    FirebaseMessaging.onMessage.listen(_showForegroundNotification);
-
-    // 6. BACKGROUND -> klik notifikasi -> aplikasi kembali terbuka
-    FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
-      debugPrint('[FCM] Dibuka dari BACKGROUND');
-      _openDetail(_messageToMap(message));
-    });
-
-    // 7. TERMINATED -> klik notifikasi -> aplikasi dijalankan dari awal
-    final initialMessage = await _messaging.getInitialMessage();
-    if (initialMessage != null) {
-      debugPrint('[FCM] Dibuka dari kondisi MATI (terminated)');
-      _openDetail(_messageToMap(initialMessage));
-    }
-
-    // 8. (Tambahan) Aplikasi dibuka dari notifikasi LOKAL saat app sudah mati
-    final launchDetails = await _localNotif.getNotificationAppLaunchDetails();
-    final payload = launchDetails?.notificationResponse?.payload;
-    if ((launchDetails?.didNotificationLaunchApp ?? false) && payload != null) {
-      _openDetail(jsonDecode(payload) as Map<String, dynamic>);
+    // 8. Subscribe ke topic "kelas" (dibungkus try-catch agar tidak memutus init)
+    try {
+      await _messaging.subscribeToTopic('kelas');
+    } catch (e) {
+      debugPrint('[FCM] Gagal subscribe topic: $e');
     }
   }
 
@@ -112,6 +143,7 @@ class NotificationService {
   /// jika aplikasi sedang dibuka, jadi kita tampilkan sendiri.
   static Future<void> _showForegroundNotification(RemoteMessage message) async {
     debugPrint('[FCM] Pesan FOREGROUND: ${message.notification?.title}');
+    incomingNotificationTick.value++;
     final notification = message.notification;
     if (notification == null) return;
 
@@ -133,11 +165,17 @@ class NotificationService {
     );
   }
 
-  /// Gabungkan title, body, dan data menjadi satu Map.
+  /// Gabungkan title, body, image, dan data menjadi satu Map.
   static Map<String, dynamic> _messageToMap(RemoteMessage message) {
+    final imageUrl =
+        message.notification?.android?.imageUrl ??
+        message.notification?.apple?.imageUrl ??
+        message.data['image_url']?.toString() ??
+        message.data['image']?.toString();
     return {
       'title': message.notification?.title ?? '-',
       'body': message.notification?.body ?? '-',
+      if (imageUrl != null && imageUrl.isNotEmpty) 'image_url': imageUrl,
       ...message.data,
     };
   }
@@ -146,9 +184,7 @@ class NotificationService {
   static void _openDetail(Map<String, dynamic> data) {
     void push() {
       navigatorKey.currentState?.push(
-        MaterialPageRoute(
-          builder: (_) => NotificationDetailScreen(data: data),
-        ),
+        MaterialPageRoute(builder: (_) => NotificationDetailScreen(data: data)),
       );
     }
 
