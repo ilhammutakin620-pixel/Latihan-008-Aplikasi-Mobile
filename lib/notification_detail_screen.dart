@@ -91,12 +91,12 @@ class _NotificationDetailScreenState extends State<NotificationDetailScreen> {
               borderRadius: BorderRadius.circular(20),
               border: Border.all(
                 color: _isDarkMode
-                    ? Colors.white.withOpacity(0.08)
-                    : Colors.black.withOpacity(0.06),
+                    ? Colors.white.withValues(alpha: 0.08)
+                    : Colors.black.withValues(alpha: 0.06),
               ),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(_isDarkMode ? 0.35 : 0.08),
+                  color: Colors.black.withValues(alpha: _isDarkMode ? 0.35 : 0.08),
                   blurRadius: 16,
                   offset: const Offset(0, 6),
                 ),
@@ -145,9 +145,11 @@ class _NotificationDetailScreenState extends State<NotificationDetailScreen> {
                             vertical: 5,
                           ),
                           decoration: BoxDecoration(
-                            color: accentColor.withOpacity(0.15),
+                            color: accentColor.withValues(alpha: 0.15),
                             borderRadius: BorderRadius.circular(20),
-                            border: Border.all(color: accentColor.withOpacity(0.5)),
+                            border: Border.all(
+                              color: accentColor.withValues(alpha: 0.5),
+                            ),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
@@ -236,8 +238,8 @@ class _NotificationDetailScreenState extends State<NotificationDetailScreen> {
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(
                     color: _isDarkMode
-                        ? Colors.white.withOpacity(0.06)
-                        : Colors.black.withOpacity(0.05),
+                        ? Colors.white.withValues(alpha: 0.06)
+                        : Colors.black.withValues(alpha: 0.05),
                   ),
                 ),
                 child: ListTile(
@@ -273,7 +275,9 @@ class _NotificationDetailScreenState extends State<NotificationDetailScreen> {
   }) {
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 28),
-      color: isDarkMode ? const Color(0xFF0B1120) : accentColor.withOpacity(0.1),
+      color: isDarkMode
+          ? const Color(0xFF0B1120)
+          : accentColor.withValues(alpha: 0.1),
       child: Icon(
         isPromo ? Icons.shopping_cart_rounded : Icons.notifications_active_rounded,
         size: 72,

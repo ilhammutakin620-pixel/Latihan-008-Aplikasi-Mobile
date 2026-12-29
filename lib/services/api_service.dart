@@ -5,6 +5,10 @@ import 'dart:io';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:login_firebase/models/app_notification.dart';
+import 'package:login_firebase/models/chat.dart';
+import 'package:web_socket_channel/io.dart';
+import 'package:web_socket_channel/web_socket_channel.dart';
 
 /// Konfigurasi URL Backend REST API (Flask + MySQL via Ngrok).
 /// Default diarahkan ke domain ngrok aktif, dan dapat diganti saat build/run via:
@@ -19,6 +23,36 @@ class ApiConfig {
 
   static String get cleanBaseUrl =>
       baseUrl.endsWith('/') ? baseUrl.substring(0, baseUrl.length - 1) : baseUrl;
+
+  /// Origin server tanpa suffix `/api` (dipakai untuk URL upload dan WebSocket).
+  static String get origin {
+    final clean = cleanBaseUrl;
+    if (clean.endsWith('/api')) {
+      return clean.substring(0, clean.length - 4);
+    }
+    return clean;
+  }
+
+  /// Ubah path relatif (`/uploads/chat/...`) menjadi URL penuh server aktif.
+  static String resolveUrl(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      return trimmed;
+    }
+    final normalized = trimmed.startsWith('/') ? trimmed : '/$trimmed';
+    return '$origin$normalized';
+  }
+
+  /// Bangun URI WebSocket (`ws://` atau `wss://`) untuk `/ws/chats/{chatId}`.
+  static Uri chatWebSocketUri(int chatId, String idToken) {
+    final httpUri = Uri.parse(origin);
+    final wsScheme = httpUri.scheme == 'https' ? 'wss' : 'ws';
+    return httpUri.replace(
+      scheme: wsScheme,
+      path: '/ws/chats/$chatId',
+      queryParameters: {'token': idToken},
+    );
+  }
 }
 
 class ApiException implements Exception {
@@ -44,6 +78,9 @@ class NotificationsPageResult {
     required this.items,
     required this.unreadCount,
   });
+
+  List<AppNotification> get notifications =>
+      items.map(AppNotification.fromJson).toList();
 }
 
 class ApiService {
@@ -51,7 +88,7 @@ class ApiService {
 
   static const Duration _timeout = Duration(seconds: 20);
 
-  static Future<Map<String, String>> _authHeaders() async {
+  static Future<String> getFirebaseIdToken() async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) {
       throw ApiException(
@@ -67,7 +104,11 @@ class ApiService {
         message: 'Gagal mengambil Firebase ID Token.',
       );
     }
+    return idToken;
+  }
 
+  static Future<Map<String, String>> _authHeaders() async {
+    final idToken = await getFirebaseIdToken();
     return {
       'Authorization': 'Bearer $idToken',
       'Content-Type': 'application/json',
@@ -287,5 +328,226 @@ class ApiService {
       return (data['updated'] as num).toInt();
     }
     return 0;
+  }
+
+  // =========================================================================
+  // BAGIAN 3 — [Materi 10] Chat
+  // =========================================================================
+
+  /// GET /api/me/contacts?search= — user yang bisa diajak chat.
+  static Future<List<ChatUser>> getContacts({String search = ''}) async {
+    final headers = await _authHeaders();
+    final query = search.isEmpty ? null : {'search': search};
+    final res = await _send(
+      () => http.get(_uri('/me/contacts', query), headers: headers),
+    );
+    return (res['data'] as List)
+        .map((item) => ChatUser.fromJson(Map<String, dynamic>.from(item as Map)))
+        .toList();
+  }
+
+  /// GET /api/me/chats — daftar percakapan + total belum dibaca.
+  static Future<ChatList> getChats() async {
+    final headers = await _authHeaders();
+    final res = await _send(
+      () => http.get(_uri('/me/chats'), headers: headers),
+    );
+    final items = (res['data'] as List)
+        .map((item) =>
+            Conversation.fromJson(Map<String, dynamic>.from(item as Map)))
+        .toList();
+    return ChatList(
+      items: items,
+      totalUnread: (res['total_unread'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  /// POST /api/me/chats — buka chat dengan user lain (dibuat jika belum ada).
+  static Future<Conversation> openChat(int userId) async {
+    final headers = await _authHeaders();
+    final res = await _send(
+      () => http.post(
+        _uri('/me/chats'),
+        headers: headers,
+        body: jsonEncode({'user_id': userId}),
+      ),
+    );
+    return Conversation.fromJson(Map<String, dynamic>.from(res['data'] as Map));
+  }
+
+  /// GET /api/me/chats/{id}/messages
+  ///   afterId  → hanya pesan BARU setelah id ini (polling)
+  ///   beforeId → pesan LAMA sebelum id ini (scroll ke atas)
+  static Future<MessagePage> getMessages(
+    int chatId, {
+    int? afterId,
+    int? beforeId,
+  }) async {
+    final headers = await _authHeaders();
+    final query = <String, String>{
+      if (afterId != null) 'after_id': '$afterId',
+      if (beforeId != null) 'before_id': '$beforeId',
+    };
+    final res = await _send(
+      () => http.get(
+        _uri('/me/chats/$chatId/messages', query.isEmpty ? null : query),
+        headers: headers,
+      ),
+    );
+    return MessagePage(
+      messages: (res['data'] as List)
+          .map((item) =>
+              ChatMessage.fromJson(Map<String, dynamic>.from(item as Map)))
+          .toList(),
+      deliveredUpTo: (res['delivered_up_to'] as num?)?.toInt() ?? 0,
+      readUpTo: (res['read_up_to'] as num?)?.toInt() ?? 0,
+      hasMore: res['has_more'] as bool? ?? false,
+      peer: res['peer'] == null
+          ? null
+          : ChatUser.fromJson(Map<String, dynamic>.from(res['peer'] as Map)),
+      chatType: res['chat_type']?.toString() ?? 'private',
+      chatTitle: res['chat_title']?.toString(),
+      members: (res['members'] as List?)
+              ?.map((item) =>
+                  ChatUser.fromJson(Map<String, dynamic>.from(item as Map)))
+              .toList() ??
+          const [],
+      deletedIds: (res['deleted_ids'] as List?)
+              ?.map((e) => (e as num).toInt())
+              .toList() ??
+          const [],
+      peerTyping: res['peer_typing'] as bool? ?? false,
+    );
+  }
+
+  /// POST /api/me/chats/{id}/messages — kirim pesan.
+  /// clientId yang sama boleh dikirim ulang: server tidak akan membuat pesan dobel.
+  static Future<ChatMessage> sendMessage(
+    int chatId,
+    String body,
+    String clientId,
+  ) async {
+    final headers = await _authHeaders();
+    final res = await _send(
+      () => http.post(
+        _uri('/me/chats/$chatId/messages'),
+        headers: headers,
+        body: jsonEncode({'body': body, 'client_id': clientId}),
+      ),
+    );
+    return ChatMessage.fromJson(Map<String, dynamic>.from(res['data'] as Map));
+  }
+
+  /// PATCH /api/me/chats/{id}/read - semua pesan di chat ini sudah dibaca.
+  static Future<void> markChatRead(int chatId) async {
+    final headers = await _authHeaders();
+    await _send(
+      () => http.patch(_uri('/me/chats/$chatId/read'), headers: headers),
+    );
+  }
+
+  /// DELETE /api/me/chats/{id}/messages/{messageId} - hapus pesan milik sendiri (<= 1 jam).
+  static Future<ChatMessage> deleteMessage(int chatId, int messageId) async {
+    final headers = await _authHeaders();
+    final res = await _send(
+      () => http.delete(
+        _uri('/me/chats/$chatId/messages/$messageId'),
+        headers: headers,
+      ),
+    );
+    return ChatMessage.fromJson(Map<String, dynamic>.from(res['data'] as Map));
+  }
+
+  /// POST /api/me/chats/{id}/typing - kirim indikator sedang mengetik (push data-only).
+  static Future<void> sendTyping(int chatId) async {
+    final headers = await _authHeaders();
+    await _send(
+      () => http.post(_uri('/me/chats/$chatId/typing'), headers: headers),
+    );
+  }
+
+  /// POST /api/me/groups - buat grup chat baru (Latihan D).
+  static Future<Conversation> createGroup({
+    required String title,
+    required List<int> userIds,
+  }) async {
+    final headers = await _authHeaders();
+    final res = await _send(
+      () => http.post(
+        _uri('/me/groups'),
+        headers: headers,
+        body: jsonEncode({'title': title, 'user_ids': userIds}),
+      ),
+    );
+    return Conversation.fromJson(Map<String, dynamic>.from(res['data'] as Map));
+  }
+
+  /// POST /api/me/chats/{id}/images - upload & kirim gambar via multipart/form-data (Latihan E).
+  static Future<ChatMessage> sendImageMessage(
+    int chatId,
+    String filePath, {
+    String caption = '',
+    String? clientId,
+  }) async {
+    final idToken = await getFirebaseIdToken();
+    try {
+      final req = http.MultipartRequest(
+        'POST',
+        _uri('/me/chats/$chatId/images'),
+      );
+      req.headers.addAll({
+        'Authorization': 'Bearer $idToken',
+        'Accept': 'application/json',
+        'ngrok-skip-browser-warning': 'true',
+      });
+      if (caption.trim().isNotEmpty) {
+        req.fields['body'] = caption.trim();
+      }
+      if (clientId != null && clientId.isNotEmpty) {
+        req.fields['client_id'] = clientId;
+      }
+      req.files.add(await http.MultipartFile.fromPath('image', filePath));
+
+      final streamed = await req.send().timeout(_timeout);
+      final response = await http.Response.fromStream(streamed);
+      final res = _parseResponse(response);
+      return ChatMessage.fromJson(
+        Map<String, dynamic>.from(res['data'] as Map),
+      );
+    } on ApiException {
+      rethrow;
+    } on TimeoutException {
+      throw ApiException(
+        statusCode: 408,
+        message: 'Upload gambar timeout. Periksa koneksi internet & Ngrok.',
+      );
+    } on SocketException {
+      throw ApiException(
+        statusCode: 0,
+        message: 'Tidak dapat terhubung ke server API saat mengunggah gambar.',
+      );
+    } catch (e) {
+      throw ApiException(
+        statusCode: 0,
+        message: 'Gagal mengunggah gambar: $e',
+      );
+    }
+  }
+
+  /// Hubungkan WebSocket ke `/ws/chats/{chatId}` (Latihan F).
+  static Future<WebSocketChannel> connectChatSocket(int chatId) async {
+    final idToken = await getFirebaseIdToken();
+    final uri = ApiConfig.chatWebSocketUri(chatId, idToken);
+    if (kIsWeb) {
+      return WebSocketChannel.connect(uri);
+    }
+    return IOWebSocketChannel.connect(
+      uri,
+      headers: {
+        'Authorization': 'Bearer $idToken',
+        'ngrok-skip-browser-warning': 'true',
+      },
+      pingInterval: const Duration(seconds: 20),
+    );
   }
 }

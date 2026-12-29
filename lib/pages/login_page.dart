@@ -11,21 +11,36 @@ class MyLogin extends StatefulWidget {
 
 class _MyLoginState extends State<MyLogin> {
   final _formKey = GlobalKey<FormState>();
+  final nameCtrl = TextEditingController();
   final emailCtrl = TextEditingController();
   final passCtrl = TextEditingController();
+  final confirmPassCtrl = TextEditingController();
 
+  bool _isRegisterMode = false;
   bool _isLoading = false;
   bool _obscurePassword = true;
+  bool _obscureConfirmPassword = true;
   String? _error;
 
   @override
   void dispose() {
+    nameCtrl.dispose();
     emailCtrl.dispose();
     passCtrl.dispose();
+    confirmPassCtrl.dispose();
     super.dispose();
   }
 
-  Future<void> _login() async {
+  void _toggleMode() {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _isRegisterMode = !_isRegisterMode;
+      _error = null;
+      confirmPassCtrl.clear();
+    });
+  }
+
+  Future<void> _submit() async {
     FocusScope.of(context).unfocus();
     if (!_formKey.currentState!.validate()) return;
 
@@ -35,11 +50,35 @@ class _MyLoginState extends State<MyLogin> {
     });
 
     try {
-      final credential = await FirebaseAuth.instance.signInWithEmailAndPassword(
-        email: emailCtrl.text.trim(),
-        password: passCtrl.text,
-      );
-      final user = credential.user;
+      final email = emailCtrl.text.trim();
+      final password = passCtrl.text;
+      User? user;
+
+      if (_isRegisterMode) {
+        final credential =
+            await FirebaseAuth.instance.createUserWithEmailAndPassword(
+          email: email,
+          password: password,
+        );
+        user = credential.user;
+
+        // Simpan nama lengkap ke profil Firebase lalu refresh ID token
+        // agar POST /api/me/login langsung mencatat nama user di MySQL.
+        final fullName = nameCtrl.text.trim();
+        if (user != null && fullName.isNotEmpty) {
+          await user.updateDisplayName(fullName);
+          await user.reload();
+          await FirebaseAuth.instance.currentUser?.getIdToken(true);
+          user = FirebaseAuth.instance.currentUser;
+        }
+      } else {
+        final credential =
+            await FirebaseAuth.instance.signInWithEmailAndPassword(
+          email: email,
+          password: password,
+        );
+        user = credential.user;
+      }
 
       if (!mounted) return;
 
@@ -48,8 +87,12 @@ class _MyLoginState extends State<MyLogin> {
         context: context,
         builder: (_) => AlertDialog(
           icon: const Icon(Icons.check_circle_rounded, color: Colors.green, size: 48),
-          title: const Text('Login Success'),
-          content: Text('Selamat datang!\n\nEmail: ${user?.email}\nUID: ${user?.uid}'),
+          title: Text(_isRegisterMode ? 'Registrasi Berhasil' : 'Login Success'),
+          content: Text(
+            _isRegisterMode
+                ? 'Akun baru berhasil dibuat!\n\nNama: ${user?.displayName ?? '-'}\nEmail: ${user?.email}\n\nSilakan lengkapi NIM, Prodi, dan No. HP di menu Ubah Profil.'
+                : 'Selamat datang!\n\nEmail: ${user?.email}\nUID: ${user?.uid}',
+          ),
           actions: [
             FilledButton(
               onPressed: () => Navigator.pop(context),
@@ -71,9 +114,15 @@ class _MyLoginState extends State<MyLogin> {
         if (e.code == 'user-not-found') {
           _error = 'Akun dengan email ini tidak ditemukan.';
         } else if (e.code == 'wrong-password' || e.code == 'invalid-credential') {
-          _error = 'Password salah. Silakan periksa kembali.';
+          _error = 'Email atau password salah. Silakan periksa kembali.';
         } else if (e.code == 'invalid-email') {
           _error = 'Format email tidak valid.';
+        } else if (e.code == 'email-already-in-use') {
+          _error = 'Email ini sudah terdaftar. Silakan pindah ke mode Masuk.';
+        } else if (e.code == 'weak-password') {
+          _error = 'Password terlalu lemah. Gunakan minimal 6 karakter.';
+        } else if (e.code == 'network-request-failed') {
+          _error = 'Koneksi internet bermasalah. Periksa jaringan Anda.';
         } else {
           _error = e.message ?? 'Terjadi kesalahan autentikasi.';
         }
@@ -101,7 +150,7 @@ class _MyLoginState extends State<MyLogin> {
         decoration: BoxDecoration(
           gradient: LinearGradient(
             colors: [
-              colorScheme.primary.withOpacity(0.08),
+              colorScheme.primary.withValues(alpha: 0.10),
               colorScheme.surface,
             ],
             begin: Alignment.topCenter,
@@ -135,7 +184,9 @@ class _MyLoginState extends State<MyLogin> {
                                 shape: BoxShape.circle,
                               ),
                               child: Icon(
-                                Icons.school_rounded,
+                                _isRegisterMode
+                                    ? Icons.person_add_alt_1_rounded
+                                    : Icons.school_rounded,
                                 size: 48,
                                 color: colorScheme.onPrimaryContainer,
                               ),
@@ -143,7 +194,9 @@ class _MyLoginState extends State<MyLogin> {
                           ),
                           const SizedBox(height: 16),
                           Text(
-                            'Login Mahasiswa',
+                            _isRegisterMode
+                                ? 'Daftar Akun Baru'
+                                : 'Login Mahasiswa',
                             style: theme.textTheme.headlineSmall?.copyWith(
                               fontWeight: FontWeight.bold,
                             ),
@@ -151,15 +204,44 @@ class _MyLoginState extends State<MyLogin> {
                           ),
                           const SizedBox(height: 6),
                           Text(
-                            'Masuk menggunakan akun Firebase Authentication.',
+                            _isRegisterMode
+                                ? 'Buat akun Firebase baru untuk langsung mulai chat & notifikasi.'
+                                : 'Masuk menggunakan akun Firebase Authentication.',
                             style: theme.textTheme.bodyMedium?.copyWith(
                               color: colorScheme.onSurfaceVariant,
                             ),
                             textAlign: TextAlign.center,
                           ),
-                          const SizedBox(height: 28),
+                          const SizedBox(height: 24),
 
-                          
+                          if (_isRegisterMode) ...[
+                            TextFormField(
+                              controller: nameCtrl,
+                              enabled: !_isLoading,
+                              textCapitalization: TextCapitalization.words,
+                              textInputAction: TextInputAction.next,
+                              decoration: InputDecoration(
+                                labelText: 'Nama Lengkap',
+                                hintText: 'Contoh: Budi Santoso',
+                                prefixIcon: const Icon(Icons.person_outline_rounded),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              validator: (value) {
+                                final trimmed = value?.trim() ?? '';
+                                if (trimmed.isEmpty) {
+                                  return 'Nama lengkap wajib diisi';
+                                }
+                                if (trimmed.length < 2) {
+                                  return 'Nama minimal 2 karakter';
+                                }
+                                return null;
+                              },
+                            ),
+                            const SizedBox(height: 16),
+                          ],
+
                           TextFormField(
                             controller: emailCtrl,
                             enabled: !_isLoading,
@@ -167,7 +249,7 @@ class _MyLoginState extends State<MyLogin> {
                             textInputAction: TextInputAction.next,
                             decoration: InputDecoration(
                               labelText: 'Email',
-                              hintText: 'userbaru@gmail.com',
+                              hintText: 'nama@gmail.com',
                               prefixIcon: const Icon(Icons.email_outlined),
                               border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(12),
@@ -176,19 +258,23 @@ class _MyLoginState extends State<MyLogin> {
                             validator: (value) {
                               final trimmed = value?.trim() ?? '';
                               if (trimmed.isEmpty) return 'Email wajib diisi';
-                              if (!trimmed.contains('@')) return 'Format email tidak valid';
+                              if (!trimmed.contains('@') || !trimmed.contains('.')) {
+                                return 'Format email tidak valid';
+                              }
                               return null;
                             },
                           ),
                           const SizedBox(height: 16),
 
-                          
                           TextFormField(
                             controller: passCtrl,
                             enabled: !_isLoading,
                             obscureText: _obscurePassword,
-                            textInputAction: TextInputAction.done,
-                            onFieldSubmitted: (_) => _isLoading ? null : _login(),
+                            textInputAction: _isRegisterMode
+                                ? TextInputAction.next
+                                : TextInputAction.done,
+                            onFieldSubmitted: (_) =>
+                                (_isLoading || _isRegisterMode) ? null : _submit(),
                             decoration: InputDecoration(
                               labelText: 'Password',
                               hintText: 'Minimal 6 karakter',
@@ -210,14 +296,58 @@ class _MyLoginState extends State<MyLogin> {
                               ),
                             ),
                             validator: (value) {
-                              if (value == null || value.isEmpty) return 'Password wajib diisi';
-                              if (value.length < 6) return 'Password minimal 6 karakter';
+                              if (value == null || value.isEmpty) {
+                                return 'Password wajib diisi';
+                              }
+                              if (value.length < 6) {
+                                return 'Password minimal 6 karakter';
+                              }
                               return null;
                             },
                           ),
                           const SizedBox(height: 16),
 
-                          
+                          if (_isRegisterMode) ...[
+                            TextFormField(
+                              controller: confirmPassCtrl,
+                              enabled: !_isLoading,
+                              obscureText: _obscureConfirmPassword,
+                              textInputAction: TextInputAction.done,
+                              onFieldSubmitted: (_) => _isLoading ? null : _submit(),
+                              decoration: InputDecoration(
+                                labelText: 'Konfirmasi Password',
+                                hintText: 'Ulangi password',
+                                prefixIcon: const Icon(Icons.lock_reset_rounded),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                suffixIcon: IconButton(
+                                  icon: Icon(
+                                    _obscureConfirmPassword
+                                        ? Icons.visibility_outlined
+                                        : Icons.visibility_off_outlined,
+                                  ),
+                                  onPressed: () {
+                                    setState(() {
+                                      _obscureConfirmPassword =
+                                          !_obscureConfirmPassword;
+                                    });
+                                  },
+                                ),
+                              ),
+                              validator: (value) {
+                                if (value == null || value.isEmpty) {
+                                  return 'Konfirmasi password wajib diisi';
+                                }
+                                if (value != passCtrl.text) {
+                                  return 'Password tidak cocok';
+                                }
+                                return null;
+                              },
+                            ),
+                            const SizedBox(height: 16),
+                          ],
+
                           if (_error != null) ...[
                             Container(
                               padding: const EdgeInsets.all(12),
@@ -245,9 +375,8 @@ class _MyLoginState extends State<MyLogin> {
                             const SizedBox(height: 16),
                           ],
 
-                          
                           FilledButton(
-                            onPressed: _isLoading ? null : _login,
+                            onPressed: _isLoading ? null : _submit,
                             style: FilledButton.styleFrom(
                               padding: const EdgeInsets.symmetric(vertical: 16),
                               shape: RoundedRectangleBorder(
@@ -263,10 +392,23 @@ class _MyLoginState extends State<MyLogin> {
                                       color: Colors.white,
                                     ),
                                   )
-                                : const Text(
-                                    'Masuk',
-                                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                                : Text(
+                                    _isRegisterMode ? 'Daftar Sekarang' : 'Masuk',
+                                    style: const TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.bold,
+                                    ),
                                   ),
+                          ),
+                          const SizedBox(height: 12),
+                          TextButton(
+                            onPressed: _isLoading ? null : _toggleMode,
+                            child: Text(
+                              _isRegisterMode
+                                  ? 'Sudah punya akun? Masuk di sini'
+                                  : 'Belum punya akun? Daftar di sini',
+                              style: const TextStyle(fontWeight: FontWeight.w600),
+                            ),
                           ),
                         ],
                       ),
