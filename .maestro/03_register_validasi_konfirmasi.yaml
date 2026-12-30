@@ -1,0 +1,48 @@
+appId: com.example.login_firebase
+name: "UC-3: Mode registrasi dan validasi konfirmasi password"
+---
+- launchApp:
+    clearState: true
+    permissions:
+      all: allow
+- extendedWaitUntil:
+    visible: "Login Mahasiswa"
+    timeout: 15000
+- tapOn:
+    id: "btn_toggle_auth_mode"
+- assertVisible: "Daftar Akun Baru"
+- assertVisible:
+    id: "input_nama"
+- tapOn:
+    id: "input_nama"
+- inputText: "Budi Santoso"
+- tapOn:
+    id: "input_email"
+- inputText: "budi.maestro@test.com"
+- tapOn:
+    id: "input_password"
+- inputText: "123456"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "input_confirm_password"
+    direction: DOWN
+- tapOn:
+    id: "input_confirm_password"
+- inputText: "654321"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "btn_submit"
+    direction: DOWN
+- tapOn:
+    id: "btn_submit"
+- assertVisible: "Password tidak cocok"
+- scrollUntilVisible:
+    element:
+      id: "btn_toggle_auth_mode"
+    direction: DOWN
+- tapOn:
+    id: "btn_toggle_auth_mode"
+- assertVisible: "Login Mahasiswa"
+- assertNotVisible: "Daftar Akun Baru"

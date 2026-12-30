@@ -215,135 +215,147 @@ class _MyLoginState extends State<MyLogin> {
                           const SizedBox(height: 24),
 
                           if (_isRegisterMode) ...[
-                            TextFormField(
-                              controller: nameCtrl,
+                            Semantics(
+                              identifier: 'input_nama',
+                              child: TextFormField(
+                                controller: nameCtrl,
+                                enabled: !_isLoading,
+                                textCapitalization: TextCapitalization.words,
+                                textInputAction: TextInputAction.next,
+                                decoration: InputDecoration(
+                                  labelText: 'Nama Lengkap',
+                                  hintText: 'Contoh: Budi Santoso',
+                                  prefixIcon: const Icon(Icons.person_outline_rounded),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                                validator: (value) {
+                                  final trimmed = value?.trim() ?? '';
+                                  if (trimmed.isEmpty) {
+                                    return 'Nama lengkap wajib diisi';
+                                  }
+                                  if (trimmed.length < 2) {
+                                    return 'Nama minimal 2 karakter';
+                                  }
+                                  return null;
+                                },
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                          ],
+
+                          Semantics(
+                            identifier: 'input_email',
+                            child: TextFormField(
+                              controller: emailCtrl,
                               enabled: !_isLoading,
-                              textCapitalization: TextCapitalization.words,
+                              keyboardType: TextInputType.emailAddress,
                               textInputAction: TextInputAction.next,
                               decoration: InputDecoration(
-                                labelText: 'Nama Lengkap',
-                                hintText: 'Contoh: Budi Santoso',
-                                prefixIcon: const Icon(Icons.person_outline_rounded),
+                                labelText: 'Email',
+                                hintText: 'nama@gmail.com',
+                                prefixIcon: const Icon(Icons.email_outlined),
                                 border: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(12),
                                 ),
                               ),
                               validator: (value) {
                                 final trimmed = value?.trim() ?? '';
-                                if (trimmed.isEmpty) {
-                                  return 'Nama lengkap wajib diisi';
-                                }
-                                if (trimmed.length < 2) {
-                                  return 'Nama minimal 2 karakter';
+                                if (trimmed.isEmpty) return 'Email wajib diisi';
+                                if (!trimmed.contains('@') || !trimmed.contains('.')) {
+                                  return 'Format email tidak valid';
                                 }
                                 return null;
                               },
                             ),
-                            const SizedBox(height: 16),
-                          ],
-
-                          TextFormField(
-                            controller: emailCtrl,
-                            enabled: !_isLoading,
-                            keyboardType: TextInputType.emailAddress,
-                            textInputAction: TextInputAction.next,
-                            decoration: InputDecoration(
-                              labelText: 'Email',
-                              hintText: 'nama@gmail.com',
-                              prefixIcon: const Icon(Icons.email_outlined),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                            ),
-                            validator: (value) {
-                              final trimmed = value?.trim() ?? '';
-                              if (trimmed.isEmpty) return 'Email wajib diisi';
-                              if (!trimmed.contains('@') || !trimmed.contains('.')) {
-                                return 'Format email tidak valid';
-                              }
-                              return null;
-                            },
                           ),
                           const SizedBox(height: 16),
 
-                          TextFormField(
-                            controller: passCtrl,
-                            enabled: !_isLoading,
-                            obscureText: _obscurePassword,
-                            textInputAction: _isRegisterMode
-                                ? TextInputAction.next
-                                : TextInputAction.done,
-                            onFieldSubmitted: (_) =>
-                                (_isLoading || _isRegisterMode) ? null : _submit(),
-                            decoration: InputDecoration(
-                              labelText: 'Password',
-                              hintText: 'Minimal 6 karakter',
-                              prefixIcon: const Icon(Icons.lock_outline_rounded),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              suffixIcon: IconButton(
-                                icon: Icon(
-                                  _obscurePassword
-                                      ? Icons.visibility_outlined
-                                      : Icons.visibility_off_outlined,
-                                ),
-                                onPressed: () {
-                                  setState(() {
-                                    _obscurePassword = !_obscurePassword;
-                                  });
-                                },
-                              ),
-                            ),
-                            validator: (value) {
-                              if (value == null || value.isEmpty) {
-                                return 'Password wajib diisi';
-                              }
-                              if (value.length < 6) {
-                                return 'Password minimal 6 karakter';
-                              }
-                              return null;
-                            },
-                          ),
-                          const SizedBox(height: 16),
-
-                          if (_isRegisterMode) ...[
-                            TextFormField(
-                              controller: confirmPassCtrl,
+                          Semantics(
+                            identifier: 'input_password',
+                            child: TextFormField(
+                              controller: passCtrl,
                               enabled: !_isLoading,
-                              obscureText: _obscureConfirmPassword,
-                              textInputAction: TextInputAction.done,
-                              onFieldSubmitted: (_) => _isLoading ? null : _submit(),
+                              obscureText: _obscurePassword,
+                              textInputAction: _isRegisterMode
+                                  ? TextInputAction.next
+                                  : TextInputAction.done,
+                              onFieldSubmitted: (_) =>
+                                  (_isLoading || _isRegisterMode) ? null : _submit(),
                               decoration: InputDecoration(
-                                labelText: 'Konfirmasi Password',
-                                hintText: 'Ulangi password',
-                                prefixIcon: const Icon(Icons.lock_reset_rounded),
+                                labelText: 'Password',
+                                hintText: 'Minimal 6 karakter',
+                                prefixIcon: const Icon(Icons.lock_outline_rounded),
                                 border: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(12),
                                 ),
                                 suffixIcon: IconButton(
                                   icon: Icon(
-                                    _obscureConfirmPassword
+                                    _obscurePassword
                                         ? Icons.visibility_outlined
                                         : Icons.visibility_off_outlined,
                                   ),
                                   onPressed: () {
                                     setState(() {
-                                      _obscureConfirmPassword =
-                                          !_obscureConfirmPassword;
+                                      _obscurePassword = !_obscurePassword;
                                     });
                                   },
                                 ),
                               ),
                               validator: (value) {
                                 if (value == null || value.isEmpty) {
-                                  return 'Konfirmasi password wajib diisi';
+                                  return 'Password wajib diisi';
                                 }
-                                if (value != passCtrl.text) {
-                                  return 'Password tidak cocok';
+                                if (value.length < 6) {
+                                  return 'Password minimal 6 karakter';
                                 }
                                 return null;
                               },
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+
+                          if (_isRegisterMode) ...[
+                            Semantics(
+                              identifier: 'input_confirm_password',
+                              child: TextFormField(
+                                controller: confirmPassCtrl,
+                                enabled: !_isLoading,
+                                obscureText: _obscureConfirmPassword,
+                                textInputAction: TextInputAction.done,
+                                onFieldSubmitted: (_) => _isLoading ? null : _submit(),
+                                decoration: InputDecoration(
+                                  labelText: 'Konfirmasi Password',
+                                  hintText: 'Ulangi password',
+                                  prefixIcon: const Icon(Icons.lock_reset_rounded),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  suffixIcon: IconButton(
+                                    icon: Icon(
+                                      _obscureConfirmPassword
+                                          ? Icons.visibility_outlined
+                                          : Icons.visibility_off_outlined,
+                                    ),
+                                    onPressed: () {
+                                      setState(() {
+                                        _obscureConfirmPassword =
+                                            !_obscureConfirmPassword;
+                                      });
+                                    },
+                                  ),
+                                ),
+                                validator: (value) {
+                                  if (value == null || value.isEmpty) {
+                                    return 'Konfirmasi password wajib diisi';
+                                  }
+                                  if (value != passCtrl.text) {
+                                    return 'Password tidak cocok';
+                                  }
+                                  return null;
+                                },
+                              ),
                             ),
                             const SizedBox(height: 16),
                           ],
@@ -375,39 +387,45 @@ class _MyLoginState extends State<MyLogin> {
                             const SizedBox(height: 16),
                           ],
 
-                          FilledButton(
-                            onPressed: _isLoading ? null : _submit,
-                            style: FilledButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(vertical: 16),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
+                          Semantics(
+                            identifier: 'btn_submit',
+                            child: FilledButton(
+                              onPressed: _isLoading ? null : _submit,
+                              style: FilledButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(vertical: 16),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
                               ),
+                              child: _isLoading
+                                  ? const SizedBox(
+                                      width: 22,
+                                      height: 22,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2.5,
+                                        color: Colors.white,
+                                      ),
+                                    )
+                                  : Text(
+                                      _isRegisterMode ? 'Daftar Sekarang' : 'Masuk',
+                                      style: const TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
                             ),
-                            child: _isLoading
-                                ? const SizedBox(
-                                    width: 22,
-                                    height: 22,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2.5,
-                                      color: Colors.white,
-                                    ),
-                                  )
-                                : Text(
-                                    _isRegisterMode ? 'Daftar Sekarang' : 'Masuk',
-                                    style: const TextStyle(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
                           ),
                           const SizedBox(height: 12),
-                          TextButton(
-                            onPressed: _isLoading ? null : _toggleMode,
-                            child: Text(
-                              _isRegisterMode
-                                  ? 'Sudah punya akun? Masuk di sini'
-                                  : 'Belum punya akun? Daftar di sini',
-                              style: const TextStyle(fontWeight: FontWeight.w600),
+                          Semantics(
+                            identifier: 'btn_toggle_auth_mode',
+                            child: TextButton(
+                              onPressed: _isLoading ? null : _toggleMode,
+                              child: Text(
+                                _isRegisterMode
+                                    ? 'Sudah punya akun? Masuk di sini'
+                                    : 'Belum punya akun? Daftar di sini',
+                                style: const TextStyle(fontWeight: FontWeight.w600),
+                              ),
                             ),
                           ),
                         ],

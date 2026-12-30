@@ -443,64 +443,73 @@ class _HomePageState extends State<HomePage> {
           const SizedBox(height: 16),
 
           // [Materi 10] kartu Chat
-          DashboardCard(
-            onTap: _openChats,
-            child: Row(
-              children: [
-                const IconBubble(icon: Icons.chat),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Chat',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
+          Semantics(
+            identifier: 'card_chat',
+            child: DashboardCard(
+              onTap: _openChats,
+              child: Row(
+                children: [
+                  const IconBubble(icon: Icons.chat),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Chat',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
-                      ),
-                      Text(
-                        _chatUnread > 0
-                            ? '$_chatUnread pesan belum dibaca'
-                            : 'Kirim pesan ke teman & dosen',
-                        style: const TextStyle(color: Colors.black54),
-                      ),
-                    ],
+                        Text(
+                          _chatUnread > 0
+                              ? '$_chatUnread pesan belum dibaca'
+                              : 'Kirim pesan ke teman & dosen',
+                          style: const TextStyle(color: Colors.black54),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                const Icon(Icons.chevron_right, color: Colors.black45),
-              ],
+                  const Icon(Icons.chevron_right, color: Colors.black45),
+                ],
+              ),
             ),
           ),
 
           const SizedBox(height: 12),
           // [Materi 12] kartu Lari: buka pelacak, atau langsung ke Riwayat
-          DashboardCard(
-            onTap: _openRun,
-            child: Row(
-              children: [
-                IconBubble(icon: Icons.directions_run, color: Colors.deepOrange.shade700),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Lari',
-                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-                      ),
-                      Text(
-                        (_runTotals?.totalRuns ?? 0) > 0
-                            ? 'Total ${formatJarak(_runTotals!.totalDistanceM)} km • ${_runTotals!.totalRuns} lari'
-                            : 'Lacak jarak, waktu & pace lari Anda',
-                        style: const TextStyle(color: Colors.black54),
-                      ),
-                    ],
+          Semantics(
+            identifier: 'card_lari',
+            child: DashboardCard(
+              onTap: _openRun,
+              child: Row(
+                children: [
+                  IconBubble(icon: Icons.directions_run, color: Colors.deepOrange.shade700),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Lari',
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                        ),
+                        Text(
+                          (_runTotals?.totalRuns ?? 0) > 0
+                              ? 'Total ${formatJarak(_runTotals!.totalDistanceM)} km • ${_runTotals!.totalRuns} lari'
+                              : 'Lacak jarak, waktu & pace lari Anda',
+                          style: const TextStyle(color: Colors.black54),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                TextButton(onPressed: _openRunHistory, child: const Text('Riwayat')),
-              ],
+                  Semantics(
+                    identifier: 'btn_riwayat_lari',
+                    child: TextButton(onPressed: _openRunHistory, child: const Text('Riwayat')),
+                  ),
+                ],
+              ),
             ),
           ),
 

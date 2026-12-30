@@ -1,0 +1,15 @@
+appId: com.example.login_firebase
+name: "UC-1: Login menolak input kosong"
+---
+- launchApp:
+    clearState: true
+    permissions:
+      all: allow
+- extendedWaitUntil:
+    visible: "Login Mahasiswa"
+    timeout: 15000
+- tapOn:
+    id: "btn_submit"
+- assertVisible: "Email wajib diisi"
+- assertVisible: "Password wajib diisi"
+- assertVisible: "Login Mahasiswa"
