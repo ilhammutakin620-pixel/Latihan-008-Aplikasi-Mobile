@@ -31,9 +31,24 @@ migrate_working_dir/
 .pub-cache/
 .pub/
 /build/
+# Android lokal
+/android/.gradle/
+/android/local.properties
 /android/build/
 /android/.kotlin/
 /coverage/
+
+# Rahasia: jangan pernah di-commit
+key.properties
+*.jks
+*.keystore
+.env
+.env.*
+!.env.example
+
+# Hasil build
+*.apk
+*.aab
 
 # Symbolication related
 app.*.symbols
