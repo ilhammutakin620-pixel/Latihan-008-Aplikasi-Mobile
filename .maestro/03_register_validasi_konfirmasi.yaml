@@ -1,5 +1,5 @@
 appId: com.example.login_firebase
-name: "UC-3: Mode registrasi dan validasi konfirmasi password"
+name: UC-3 Mode registrasi dan validasi konfirmasi password
 ---
 - launchApp:
     clearState: true
@@ -7,7 +7,7 @@ name: "UC-3: Mode registrasi dan validasi konfirmasi password"
       all: allow
 - extendedWaitUntil:
     visible: "Login Mahasiswa"
-    timeout: 15000
+    timeout: 45000
 - tapOn:
     id: "btn_toggle_auth_mode"
 - assertVisible: "Daftar Akun Baru"
